@@ -27,6 +27,7 @@ class User(db.Model):
     name = db.Column(db.Text, nullable=False)
     family_name = db.Column(db.Text, nullable=False)
     category = db.Column(db.Integer, db.ForeignKey('categories.category_id'), nullable=False)
+    phone_number = db.Column(db.Text, nullable=False)
     grade = db.Column(db.Integer, db.ForeignKey('grades.grade_id'), nullable=True)
     user_name = db.Column(db.Text, nullable=False)
     password = db.Column(db.Text, nullable=False)
@@ -66,6 +67,21 @@ class ToDoTask(db.Model):
     
     creator_rel = db.relationship('User', backref='tasks')
     state_rel = db.relationship('TaskState', backref='tasks')
+
+    subtasks = db.relationship('SubTask', backref='parent_task', cascade="all, delete-orphan", passive_deletes=True)
+
+class SubTask(db.Model):
+    __tablename__ = 'sub_task'
+    
+    sub_task_id = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    parent_task_id = db.Column(db.Integer, db.ForeignKey('ToDo_task.task_id', ondelete='CASCADE'), nullable=False)
+    description = db.Column(db.Text, nullable=False)
+    done = db.Column(db.Integer, nullable=False, default=0)
+    start_date = db.Column(db.DateTime, nullable=True)
+    end_date = db.Column(db.DateTime, nullable=True)
+    order_index = db.Column(db.Integer, default=0)
+    
+    #parent_task = db.relationship('ToDoTask', backref='subtasks')
 
 class Assignment(db.Model):
     __tablename__ = 'assignement'
@@ -111,7 +127,7 @@ class GroupChatMembership(db.Model):
     group_chat_membership_id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Text, db.ForeignKey('users.matricule'), nullable=False)
     group_id = db.Column(db.Integer, db.ForeignKey('group_chat.group_chat_id'), nullable=False)
-    is_creater = db.Column(db.Integer, nullable=False)
+    is_creater = db.Column(db.Text, nullable=False)
     
     user = db.relationship('User', backref='group_memberships')
     group = db.relationship('GroupChat', backref='memberships')

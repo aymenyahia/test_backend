@@ -5,7 +5,7 @@ from datetime import datetime
 from werkzeug.security import generate_password_hash, check_password_hash
 
 from config import Config
-from database import db, Grade, Category, User, TaskState, ToDoTask, Assignment, UserRole, UserApprovalRequest
+from database import db, Grade, Category, User, TaskState, ToDoTask, SubTask, Assignment, UserRole, UserApprovalRequest
 from database import P2PChat, P2PMessage, GroupChat, GroupChatMembership
 from database import GroupMessage, P2PFile, GroupFile
 from api import api_bp
@@ -323,6 +323,7 @@ def web_add_user():
         name=request.form['name'],
         family_name=request.form['family_name'],
         category=request.form['category'],
+        phone_number=request.form['phone_number'],
         grade=request.form.get('grade', "بدون رتبة"),
         user_name=request.form['user_name'],
         password=generate_password_hash(request.form['password']),
@@ -352,6 +353,7 @@ def web_edit_user():
     user.name = request.form.get('name', user.name)
     user.family_name = request.form.get('family_name', user.family_name)
     user.category = request.form.get('category', user.category)
+    user.phone_number = request.form.get('phone_number', user.phone_number)
     user.grade = request.form.get('grade', user.grade)
     
     # Role change: can only assign same role or lower
@@ -497,37 +499,196 @@ def web_tasks():
     states = TaskState.query.all()
     return render_template('tables/tasks.html', tasks=tasks, users=users, states=states, user=user)
 
+
 @app.route('/web/tasks/add', methods=['POST'])
 @manager_required
 def web_add_task():
-    db.session.add(ToDoTask(
-        title=request.form['title'], description=request.form['description'],
+    """Create a new task with optional subtasks."""
+    task = ToDoTask(
+        title=request.form['title'],
+        description=request.form['description'],
         dead_line=datetime.fromisoformat(request.form['dead_line']),
-        creater=request.form['creater'], state=request.form.get('state', 1)
-    ))
+        creater=request.form['creater'],
+        state=request.form.get('state', 1)
+    )
+    db.session.add(task)
+    db.session.flush()  # Get task_id before commit
+
+    # Process subtasks if any
+    subtask_descs = request.form.getlist('subtask_desc[]')
+    subtask_starts = request.form.getlist('subtask_start[]')
+    subtask_ends = request.form.getlist('subtask_end[]')
+
+    for i in range(len(subtask_descs)):
+        if subtask_descs[i].strip():
+            start_date = None
+            end_date = None
+            if subtask_starts[i]:
+                start_date = datetime.strptime(subtask_starts[i], '%Y-%m-%d')
+            if subtask_ends[i]:
+                end_date = datetime.strptime(subtask_ends[i], '%Y-%m-%d')
+
+            subtask = SubTask(
+                parent_task_id=task.task_id,
+                description=subtask_descs[i].strip(),
+                done=0,
+                start_date=start_date,
+                end_date=end_date,
+                order_index=i  # Save creation order
+            )
+            db.session.add(subtask)
+
     db.session.commit()
     flash('Task added', 'success')
     return redirect(url_for('web_tasks'))
 
+
 @app.route('/web/tasks/delete/<int:id>')
 @manager_required
 def web_delete_task(id):
-    db.session.delete(ToDoTask.query.get_or_404(id))
+    """Delete a task and all related subtasks."""
+    task = ToDoTask.query.get_or_404(id)
+    SubTask.query.filter_by(parent_task_id=id).delete(synchronize_session=False)
+    db.session.delete(task)
     db.session.commit()
     flash('Task deleted', 'success')
     return redirect(url_for('web_tasks'))
 
+
 @app.route('/web/tasks/edit', methods=['POST'])
 @manager_required
 def web_edit_task():
+    """Edit task + update/create/delete/reorder subtasks."""
     task = ToDoTask.query.get_or_404(request.form['task_id'])
     task.title = request.form.get('title', task.title)
     task.description = request.form.get('description', task.description)
     task.dead_line = datetime.fromisoformat(request.form['dead_line']) if request.form.get('dead_line') else task.dead_line
     task.state = request.form.get('state', task.state)
+
+    # --- Handle subtask updates ---
+    subtask_ids = request.form.getlist('subtask_id[]')
+    subtask_descs = request.form.getlist('subtask_desc[]')
+    subtask_starts = request.form.getlist('subtask_start[]')
+    subtask_ends = request.form.getlist('subtask_end[]')
+    deleted_ids = request.form.getlist('deleted_subtask_ids[]')
+
+    # 1. Delete marked subtasks
+    for del_id in deleted_ids:
+        st = SubTask.query.get(int(del_id))
+        if st and st.parent_task_id == task.task_id:
+            db.session.delete(st)
+
+    # 2. Update existing & create new subtasks
+    for i in range(len(subtask_descs)):
+        desc = subtask_descs[i].strip()
+        if not desc:
+            continue
+
+        st_id = subtask_ids[i] if i < len(subtask_ids) else 'new'
+
+        start_date = None
+        end_date = None
+        if subtask_starts[i]:
+            start_date = datetime.strptime(subtask_starts[i], '%Y-%m-%d')
+        if subtask_ends[i]:
+            end_date = datetime.strptime(subtask_ends[i], '%Y-%m-%d')
+
+        if st_id == 'new':
+            new_st = SubTask(
+                parent_task_id=task.task_id,
+                description=desc,
+                done=0,
+                start_date=start_date,
+                end_date=end_date,
+                order_index=i
+            )
+            db.session.add(new_st)
+        else:
+            existing = SubTask.query.get(int(st_id))
+            if existing and existing.parent_task_id == task.task_id:
+                existing.description = desc
+                existing.start_date = start_date
+                existing.end_date = end_date
+                existing.order_index = i  # Update order based on form position
+
     db.session.commit()
     flash('Task updated', 'success')
     return redirect(url_for('web_tasks'))
+
+
+# =============================================================================
+# SUBTASK API ROUTES
+# =============================================================================
+
+@app.route('/web/subtasks/list/<int:task_id>')
+@login_required
+def web_list_subtasks(task_id):
+    """Return JSON list of subtasks for a given task, ordered by order_index."""
+    subtasks = SubTask.query.filter_by(parent_task_id=task_id).order_by(SubTask.order_index).all()
+    return jsonify({
+        'subtasks': [
+            {
+                'sub_task_id': st.sub_task_id,
+                'description': st.description,
+                'done': st.done == 1,
+                'start_date': st.start_date.strftime('%Y-%m-%d') if st.start_date else None,
+                'end_date': st.end_date.strftime('%Y-%m-%d') if st.end_date else None,
+                'order_index': st.order_index
+            }
+            for st in subtasks
+        ]
+    })
+
+
+@app.route('/web/subtasks/toggle', methods=['POST'])
+@login_required
+def web_toggle_subtask():
+    """Toggle a subtask's done status. If all subtasks done, auto-mark task as Done (state 4)."""
+    subtask = SubTask.query.get_or_404(request.form['sub_task_id'])
+
+    done_val = request.form.get('done', 'false').lower()
+    subtask.done = 1 if done_val == 'true' else 0
+
+    db.session.commit()
+
+    parent = subtask.parent_task
+    all_done = False
+    task_state_changed = False
+
+    if parent.subtasks:
+        all_done = True
+        for st in parent.subtasks:
+            if st.done != 1:
+                all_done = False
+                break
+
+        if all_done and parent.state != 4:
+            parent.state = 4
+            db.session.commit()
+            task_state_changed = True
+
+    return jsonify({
+        'success': True,
+        'all_subtasks_done': all_done,
+        'task_state_changed': task_state_changed,
+        'new_task_state': parent.state if task_state_changed else None
+    })
+
+
+@app.route('/web/subtasks/reorder', methods=['POST'])
+@manager_required
+def web_reorder_subtasks():
+    """Update order_index for subtasks after drag-and-drop reordering."""
+    data = request.get_json()
+    order = data.get('order', [])  # List of sub_task_ids in new order
+
+    for idx, subtask_id in enumerate(order):
+        st = SubTask.query.get(subtask_id)
+        if st:
+            st.order_index = idx
+
+    db.session.commit()
+    return jsonify({'success': True})
 
 # --- ASSIGNMENTS (Admin/Manager) ---
 @app.route('/web/assignments')

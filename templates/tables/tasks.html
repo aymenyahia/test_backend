@@ -27,10 +27,20 @@
     <table>
         <thead><tr><th>ID</th><th>Title</th><th>Creator</th><th>Created</th><th>Deadline</th><th>State</th><th>Actions</th></tr></thead>
         <tbody id="tasksTableBody">
-            {% for task in tasks %}
+            {% set ordered_tasks = [] %}
+            {% for s in [2, 1, 4, 3] %}
+                {% for task in tasks if task.state == s %}
+                    {% set _ = ordered_tasks.append(task) %}
+                {% endfor %}
+            {% endfor %}
+            {% for task in tasks if task.state not in [1, 2, 3, 4] %}
+                {% set _ = ordered_tasks.append(task) %}
+            {% endfor %}
+
+            {% for task in ordered_tasks %}
             <tr class="task-row" data-state="{{ task.state }}" data-title="{{ task.title.lower() }}">
                 <td>{{ task.task_id }}</td>
-                <td class="task-title">{{ task.title }}</td>
+                <td class="task-title" style="max-width: 700px;">{{ task.title }}</td>
                 <td>{{ task.creator_rel.name if task.creator_rel else task.creater }} {{ task.creator_rel.family_name if task.creator_rel else '' }}</td>
                 <td>{{ task.created_at.strftime('%Y-%m-%d %H:%M') if task.created_at else '-' }}</td>
                 <td>{{ task.dead_line.strftime('%Y-%m-%d %H:%M') if task.dead_line else '-' }}</td>
@@ -60,25 +70,42 @@
 
 <!-- ADD TASK MODAL -->
 <div id="addModal" class="modal">
-    <div class="modal-content">
+    <div class="modal-content" style="max-width: 700px; max-height: 90vh; overflow-y: auto;">
         <h2>Add Task</h2>
-        <form method="POST" action="{{ url_for('web_add_task') }}">
+        <form method="POST" action="{{ url_for('web_add_task') }}" id="addTaskForm">
             <div class="form-group"><label>Title</label><input type="text" name="title" required></div>
             <div class="form-group"><label>Description</label><textarea name="description" required></textarea></div>
             <div class="form-group"><label>Deadline</label><input type="datetime-local" name="dead_line" required></div>
             <input type="hidden" name="creater" value="{{ session.get('user_matricule') }}">
             <input type="hidden" name="state" value="1">
-            <button type="submit" class="btn btn-success">Save</button>
-            <button type="button" class="btn btn-primary" onclick="document.getElementById('addModal').classList.remove('active')">Cancel</button>
+
+            <!-- SUBTASKS SECTION FOR NEW TASK -->
+            <div class="form-group" style="border: 1px solid #0f3460; border-radius: 8px; padding: 1rem; margin-top: 1rem;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
+                    <label style="margin: 0; font-weight: 600;">📋 Subtasks</label>
+                    <button type="button" class="btn btn-primary" onclick="addNewSubtaskRow('add')" style="font-size: 0.8rem; padding: 0.3rem 0.6rem;">+ Add Subtask</button>
+                </div>
+                <div id="addSubtasksList" style="display: flex; flex-direction: column; gap: 0.5rem;">
+                    <!-- Dynamic rows -->
+                </div>
+                <div id="addNoSubtasksMsg" style="color: #a0a0a0; font-size: 0.9rem; text-align: center; padding: 1rem;">
+                    No subtasks yet. Click "+ Add Subtask" to add one.
+                </div>
+            </div>
+
+            <div style="display: flex; gap: 0.5rem; margin-top: 1rem;">
+                <button type="submit" class="btn btn-success">Save</button>
+                <button type="button" class="btn btn-primary" onclick="document.getElementById('addModal').classList.remove('active')">Cancel</button>
+            </div>
         </form>
     </div>
 </div>
 
 <!-- DETAILS/EDIT TASK MODAL -->
 <div id="detailsModal" class="modal">
-    <div class="modal-content">
+    <div class="modal-content" style="max-width: 700px; max-height: 90vh; overflow-y: auto;">
         <h2>Task Details</h2>
-        <form method="POST" action="{{ url_for('web_edit_task') }}">
+        <form method="POST" action="{{ url_for('web_edit_task') }}" id="editTaskForm">
             <input type="hidden" name="task_id" id="detailTaskId">
             <div class="form-group"><label>Title</label><input type="text" name="title" id="detailTitle" required></div>
             <div class="form-group"><label>Description</label><textarea name="description" id="detailDescription" required></textarea></div>
@@ -92,14 +119,33 @@
                     {% endfor %}
                 </select>
             </div>
-            <button type="submit" class="btn btn-success">Update</button>
-            <button type="button" class="btn btn-primary" onclick="document.getElementById('detailsModal').classList.remove('active')">Cancel</button>
+
+            <!-- SUBTASKS SECTION -->
+            <div class="form-group" style="border: 1px solid #0f3460; border-radius: 8px; padding: 1rem; margin-top: 1rem;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
+                    <label style="margin: 0; font-weight: 600;">📋 Subtasks <span style="font-size: 0.75rem; font-weight: 400; color: #a0a0a0;">(drag to reorder)</span></label>
+                    <div style="display: flex; gap: 0.5rem; align-items: center;">
+                        <span id="subtaskProgress" style="font-size: 0.85rem; color: #a0a0a0;"></span>
+                        <button type="button" class="btn btn-primary" onclick="addNewSubtaskRow('edit')" style="font-size: 0.8rem; padding: 0.3rem 0.6rem;">+ Add Subtask</button>
+                    </div>
+                </div>
+                <div id="subtasksList" style="display: flex; flex-direction: column; gap: 0.5rem;">
+                    <!-- Populated by JS -->
+                </div>
+                <div id="noSubtasksMsg" style="color: #a0a0a0; font-size: 0.9rem; text-align: center; padding: 1rem; display: none;">
+                    No subtasks for this task. Click "+ Add Subtask" to add one.
+                </div>
+            </div>
+
+            <div style="display: flex; gap: 0.5rem; margin-top: 1rem;">
+                <button type="submit" class="btn btn-success">Update</button>
+                <button type="button" class="btn btn-primary" onclick="document.getElementById('detailsModal').classList.remove('active')">Cancel</button>
+            </div>
         </form>
     </div>
 </div>
 
 <script>
-// Build state color lookup from hidden HTML elements
 var stateColors = {};
 var colorData = document.getElementsByClassName('state-color-data');
 for (var i = 0; i < colorData.length; i++) {
@@ -108,7 +154,6 @@ for (var i = 0; i < colorData.length; i++) {
     stateColors[id] = color;
 }
 
-// Apply colors to all state badges
 var badges = document.querySelectorAll('.state-badge[data-state-id]');
 for (var j = 0; j < badges.length; j++) {
     var stateId = badges[j].getAttribute('data-state-id');
@@ -125,28 +170,322 @@ for (var j = 0; j < badges.length; j++) {
     }
 }
 
+var currentTaskId = null;
+var editSubtasks = [];
+var deletedSubtaskIds = [];
+var dragSrcEl = null;
+
+// ========== DRAG AND DROP ==========
+function initDragAndDrop(container) {
+    var items = container.querySelectorAll('.subtask-row-existing, .subtask-row-new');
+    items.forEach(function(item) {
+        item.draggable = true;
+        item.addEventListener('dragstart', handleDragStart);
+        item.addEventListener('dragenter', handleDragEnter);
+        item.addEventListener('dragover', handleDragOver);
+        item.addEventListener('dragleave', handleDragLeave);
+        item.addEventListener('drop', handleDrop);
+        item.addEventListener('dragend', handleDragEnd);
+    });
+}
+
+function handleDragStart(e) {
+    dragSrcEl = this;
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/html', this.innerHTML);
+    this.style.opacity = '0.4';
+}
+
+function handleDragOver(e) {
+    if (e.preventDefault) e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    return false;
+}
+
+function handleDragEnter(e) {
+    this.classList.add('drag-over');
+}
+
+function handleDragLeave(e) {
+    this.classList.remove('drag-over');
+}
+
+function handleDrop(e) {
+    if (e.stopPropagation) e.stopPropagation();
+    if (dragSrcEl !== this) {
+        var container = this.parentNode;
+        var all = Array.from(container.children);
+        var srcIdx = all.indexOf(dragSrcEl);
+        var dstIdx = all.indexOf(this);
+
+        if (srcIdx < dstIdx) {
+            container.insertBefore(dragSrcEl, this.nextSibling);
+        } else {
+            container.insertBefore(dragSrcEl, this);
+        }
+
+        rebuildSubtaskOrder();
+    }
+    return false;
+}
+
+function handleDragEnd(e) {
+    this.style.opacity = '1';
+    var items = this.parentNode.querySelectorAll('.subtask-row-existing, .subtask-row-new');
+    items.forEach(function(item) {
+        item.classList.remove('drag-over');
+    });
+}
+
+function rebuildSubtaskOrder() {
+    var container = document.getElementById('subtasksList');
+    var rows = container.querySelectorAll('.subtask-row-existing');
+    var newOrder = [];
+
+    rows.forEach(function(row) {
+        var id = parseInt(row.getAttribute('data-subtask-id'));
+        for (var i = 0; i < editSubtasks.length; i++) {
+            if (editSubtasks[i].sub_task_id == id) {
+                newOrder.push(editSubtasks[i]);
+                break;
+            }
+        }
+    });
+
+    editSubtasks = newOrder;
+    updateProgressDisplay();
+}
+
+// ========== ADD TASK MODAL: SUBTASK MANAGEMENT ==========
+function addNewSubtaskRow(mode) {
+    var container = document.getElementById(mode === 'add' ? 'addSubtasksList' : 'subtasksList');
+    var noMsg = document.getElementById(mode === 'add' ? 'addNoSubtasksMsg' : 'noSubtasksMsg');
+    if (noMsg) noMsg.style.display = 'none';
+
+    var rowId = 'new_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5);
+
+    var row = document.createElement('div');
+    row.id = rowId;
+    row.className = 'subtask-row-new';
+    row.draggable = true;
+    row.style.cssText = 'display: flex; gap: 0.5rem; align-items: center; padding: 0.5rem; background: #0f3460; border-radius: 6px; border-left: 3px solid #4CAF50; cursor: grab;';
+    row.innerHTML = `
+        <span class="drag-handle" style="cursor: grab; color: #a0a0a0; font-size: 1.1rem; user-select: none; padding: 0 0.2rem;">⋮⋮</span>
+        <input type="hidden" name="subtask_id[]" value="new">
+        <input type="text" name="subtask_desc[]" placeholder="Description..." required
+            style="flex: 1; padding: 0.4rem 0.6rem; border-radius: 4px; border: 1px solid #1a1a2e; background: #1a1a2e; color: #e1e1e6; font-size: 0.85rem;">
+        <input type="date" name="subtask_start[]"
+            style="padding: 0.4rem 0.6rem; border-radius: 4px; border: 1px solid #1a1a2e; background: #1a1a2e; color: #e1e1e6; font-size: 0.85rem; width: 130px;">
+        <input type="date" name="subtask_end[]"
+            style="padding: 0.4rem 0.6rem; border-radius: 4px; border: 1px solid #1a1a2e; background: #1a1a2e; color: #e1e1e6; font-size: 0.85rem; width: 130px;">
+        <button type="button" class="btn btn-danger" onclick="removeSubtaskRow('${rowId}', null, '${mode}')"
+            style="padding: 0.3rem 0.5rem; font-size: 0.75rem;">✕</button>
+    `;
+    container.appendChild(row);
+    initDragAndDrop(container);
+}
+
+function removeSubtaskRow(rowId, subtaskId, mode) {
+    var row = document.getElementById(rowId);
+    if (row) row.remove();
+
+    if (subtaskId) {
+        deletedSubtaskIds.push(subtaskId);
+    }
+
+    var container = document.getElementById(mode === 'add' ? 'addSubtasksList' : 'subtasksList');
+    var noMsg = document.getElementById(mode === 'add' ? 'addNoSubtasksMsg' : 'noSubtasksMsg');
+    if (container.children.length === 0 && noMsg) {
+        noMsg.style.display = 'block';
+    }
+
+    if (mode === 'edit') {
+        rebuildSubtaskOrder();
+    }
+}
+
+// ========== DETAILS MODAL ==========
 function openDetailsModal(btn) {
-    document.getElementById('detailTaskId').value = btn.getAttribute('data-id');
+    currentTaskId = btn.getAttribute('data-id');
+    document.getElementById('detailTaskId').value = currentTaskId;
     document.getElementById('detailTitle').value = btn.getAttribute('data-title');
     document.getElementById('detailDescription').value = btn.getAttribute('data-desc');
     document.getElementById('detailDeadline').value = btn.getAttribute('data-deadline');
     document.getElementById('detailCreator').value = btn.getAttribute('data-creator');
     document.getElementById('detailState').value = btn.getAttribute('data-state');
+
+    editSubtasks = [];
+    deletedSubtaskIds = [];
+
+    fetchSubtasks(currentTaskId);
+
     document.getElementById('detailsModal').classList.add('active');
 }
+
+function fetchSubtasks(taskId) {
+    fetch('/web/subtasks/list/' + taskId)
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            editSubtasks = data.subtasks || [];
+            renderEditSubtasks();
+        })
+        .catch(function(err) {
+            console.error('Error fetching subtasks:', err);
+            editSubtasks = [];
+            renderEditSubtasks();
+        });
+}
+
+function renderEditSubtasks() {
+    var list = document.getElementById('subtasksList');
+    var noMsg = document.getElementById('noSubtasksMsg');
+    list.innerHTML = '';
+
+    var visibleCount = 0;
+    var doneCount = 0;
+
+    for (var i = 0; i < editSubtasks.length; i++) {
+        var st = editSubtasks[i];
+        if (deletedSubtaskIds.indexOf(st.sub_task_id) !== -1) continue;
+        visibleCount++;
+
+        var isDone = (st.done === true || st.done === 1 || st.done === '1');
+        if (isDone) doneCount++;
+
+        var rowId = 'existing_' + st.sub_task_id;
+        var row = document.createElement('div');
+        row.id = rowId;
+        row.className = 'subtask-row-existing';
+        row.setAttribute('data-subtask-id', st.sub_task_id);
+        row.draggable = true;
+        row.style.cssText = 'display: flex; gap: 0.5rem; align-items: center; padding: 0.5rem; background: #0f3460; border-radius: 6px; border-left: 3px solid ' + (isDone ? '#4CAF50' : '#ffc107') + '; cursor: grab;';
+
+        // Date inputs always visible — wrapper shows placeholder text when null
+        var startInput = st.start_date 
+            ? `<div class="date-wrapper"><input type="date" name="subtask_start[]" value="${st.start_date}"></div>`
+            : `<div class="date-wrapper empty"><input type="date" name="subtask_start[]"><span class="date-placeholder">No start date</span></div>`;
+
+        var endInput = st.end_date
+            ? `<div class="date-wrapper"><input type="date" name="subtask_end[]" value="${st.end_date}"></div>`
+            : `<div class="date-wrapper empty"><input type="date" name="subtask_end[]"><span class="date-placeholder">No end date</span></div>`;
+
+        row.innerHTML = `
+            <span class="drag-handle" style="cursor: grab; color: #a0a0a0; font-size: 1.1rem; user-select: none; padding: 0 0.2rem;">⋮⋮</span>
+            <input type="hidden" name="subtask_id[]" value="${st.sub_task_id}">
+            <input type="checkbox" ${isDone ? 'checked' : ''} onchange="toggleExistingSubtask(${st.sub_task_id}, this.checked)"
+                style="width: 18px; height: 18px; cursor: pointer; accent-color: #4CAF50; flex-shrink: 0;">
+            <input type="text" name="subtask_desc[]" value="${escapeHtml(st.description)}" required
+                style="flex: 1; padding: 0.4rem 0.6rem; border-radius: 4px; border: 1px solid #1a1a2e; background: #1a1a2e; color: #e1e1e6; font-size: 0.85rem; ${isDone ? 'text-decoration: line-through; color: #a0a0a0;' : ''}">
+            ${startInput}
+            ${endInput}
+            <button type="button" class="btn btn-danger" onclick="removeSubtaskRow('${rowId}', ${st.sub_task_id}, 'edit')"
+                style="padding: 0.3rem 0.5rem; font-size: 0.75rem;">✕</button>
+        `;
+        list.appendChild(row);
+    }
+
+    if (visibleCount === 0) {
+        noMsg.style.display = 'block';
+    } else {
+        noMsg.style.display = 'none';
+    }
+
+    initDragAndDrop(list);
+    updateProgressDisplay();
+}
+
+function toggleExistingSubtask(subtaskId, isDone) {
+    for (var i = 0; i < editSubtasks.length; i++) {
+        if (editSubtasks[i].sub_task_id == subtaskId) {
+            editSubtasks[i].done = isDone ? 1 : 0;
+            break;
+        }
+    }
+
+    var row = document.getElementById('existing_' + subtaskId);
+    if (row) {
+        row.style.borderLeftColor = isDone ? '#4CAF50' : '#ffc107';
+        var descInput = row.querySelector('input[name="subtask_desc[]"]');
+        if (descInput) {
+            descInput.style.textDecoration = isDone ? 'line-through' : 'none';
+            descInput.style.color = isDone ? '#a0a0a0' : '#e1e1e6';
+        }
+    }
+
+    updateProgressDisplay();
+
+    fetch('/web/subtasks/toggle', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'sub_task_id=' + encodeURIComponent(subtaskId) + '&done=' + encodeURIComponent(isDone ? 'true' : 'false')
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+        if (data.success && data.task_state_changed) {
+            window.location.reload();
+        }
+    })
+    .catch(function(err) {
+        console.error('Error toggling subtask:', err);
+    });
+}
+
+function updateProgressDisplay() {
+    var visibleCount = 0;
+    var doneCount = 0;
+
+    for (var i = 0; i < editSubtasks.length; i++) {
+        if (deletedSubtaskIds.indexOf(editSubtasks[i].sub_task_id) !== -1) continue;
+        visibleCount++;
+        var st = editSubtasks[i];
+        if (st.done === true || st.done === 1 || st.done === '1') {
+            doneCount++;
+        }
+    }
+
+    var progress = document.getElementById('subtaskProgress');
+    if (visibleCount === 0) {
+        progress.textContent = '';
+    } else {
+        progress.textContent = doneCount + ' / ' + visibleCount + ' completed';
+    }
+}
+
+function escapeHtml(text) {
+    if (!text) return '';
+    var div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+// ========== FORM SUBMISSION HANDLERS ==========
+document.getElementById('editTaskForm').addEventListener('submit', function(e) {
+    var oldInputs = this.querySelectorAll('input[name="deleted_subtask_ids[]"]');
+    for (var i = 0; i < oldInputs.length; i++) {
+        oldInputs[i].remove();
+    }
+
+    for (var j = 0; j < deletedSubtaskIds.length; j++) {
+        var inp = document.createElement('input');
+        inp.type = 'hidden';
+        inp.name = 'deleted_subtask_ids[]';
+        inp.value = deletedSubtaskIds[j];
+        this.appendChild(inp);
+    }
+});
 
 function filterTasks() {
     var searchTerm = document.getElementById('searchTitle').value.toLowerCase();
     var stateFilter = document.getElementById('filterState').value;
     var rows = document.getElementsByClassName('task-row');
-    
+
     for (var i = 0; i < rows.length; i++) {
         var title = rows[i].getAttribute('data-title');
         var state = rows[i].getAttribute('data-state');
-        
+
         var matchTitle = searchTerm === '' || title.indexOf(searchTerm) !== -1;
         var matchState = stateFilter === '' || state === stateFilter;
-        
+
         if (matchTitle && matchState) {
             rows[i].style.display = '';
         } else {
@@ -155,4 +494,55 @@ function filterTasks() {
     }
 }
 </script>
+
+<style>
+.drag-over {
+    border: 2px dashed #4CAF50 !important;
+    background: #1a3a1a !important;
+}
+
+/* Date input wrapper for placeholder text */
+.date-wrapper {
+    position: relative;
+    width: 130px;
+    min-width: 130px;
+}
+.date-wrapper input[type="date"] {
+    width: 100%;
+    padding: 0.4rem 0.6rem;
+    border-radius: 4px;
+    border: 1px solid #1a1a2e;
+    background: #1a1a2e;
+    color: #e1e1e6;
+    font-size: 0.85rem;
+    box-sizing: border-box;
+}
+.date-wrapper.empty input[type="date"] {
+    color: transparent;
+}
+.date-wrapper.empty input[type="date"]::-webkit-calendar-picker-indicator {
+    filter: invert(0.5);
+}
+.date-placeholder {
+    position: absolute;
+    left: 0.6rem;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #a0a0a0;
+    font-size: 0.85rem;
+    pointer-events: none;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: calc(100% - 1.5rem);
+}
+.date-wrapper input[type="date"]:focus + .date-placeholder,
+.date-wrapper input[type="date"]:not(:placeholder-shown) + .date-placeholder {
+    display: none;
+}
+/* When date has value, hide placeholder */
+.date-wrapper input[type="date"]:valid + .date-placeholder {
+    display: none;
+}
+</style>
 {% endblock %}
