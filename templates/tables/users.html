@@ -5,12 +5,34 @@
     <h1>👥 Users</h1>
     <button class="btn btn-primary" onclick="document.getElementById('addModal').classList.add('active')">+ Add User</button>
 </div>
+
+<div style="display: flex; gap: 1rem; margin-bottom: 1rem; align-items: center; flex-wrap: wrap;">
+    <input type="text" id="searchUser" placeholder="Search by name, family name or matricule..." onkeyup="filterUsers()" style="padding: 0.5rem 0.75rem; border-radius: 8px; border: 1px solid #0f3460; background: #0f3460; color: #e1e1e6; font-size: 1rem; min-width: 300px;">
+    <select id="filterRole" onchange="filterUsers()" style="padding: 0.5rem 0.75rem; border-radius: 8px; border: 1px solid #0f3460; background: #0f3460; color: #e1e1e6; font-size: 1rem;">
+        <option value="">All Roles</option>
+        {% for role in roles %}
+        <option value="{{ role.user_role_id }}">{{ role.role }}</option>
+        {% endfor %}
+    </select>
+    <select id="filterCategory" onchange="filterUsers()" style="padding: 0.5rem 0.75rem; border-radius: 8px; border: 1px solid #0f3460; background: #0f3460; color: #e1e1e6; font-size: 1rem;">
+        <option value="">All Categories</option>
+        {% for cat in categories %}
+        <option value="{{ cat.category_id }}">{{ cat.category_name }}</option>
+        {% endfor %}
+    </select>
+</div>
+
 <div class="card">
     <table>
         <thead><tr><th>Matricule</th><th>Name</th><th>Family Name</th><th>Category</th><th>Grade</th><th>Phone Number</th><th>Role</th><th>Actions</th></tr></thead>
-        <tbody>
+        <tbody id="usersTableBody">
             {% for user in users %}
-            <tr>
+            <tr class="user-row" 
+                data-name="{{ user.name.lower() }}" 
+                data-family="{{ user.family_name.lower() }}" 
+                data-matricule="{{ user.matricule.lower() }}"
+                data-role="{{ user.user_role }}"
+                data-category="{{ user.category }}">
                 <td>{{ user.matricule }}</td>
                 <td>{{ user.name }}</td>
                 <td>{{ user.family_name }}</td>
@@ -222,6 +244,35 @@ function previewImage(input) {
         reader.readAsDataURL(file);
     } else {
         document.getElementById('imagePreview').style.display = 'none';
+    }
+}
+
+// ========== SEARCH & FILTER ==========
+function filterUsers() {
+    var searchTerm = document.getElementById('searchUser').value.toLowerCase().trim();
+    var roleFilter = document.getElementById('filterRole').value;
+    var categoryFilter = document.getElementById('filterCategory').value;
+    var rows = document.getElementsByClassName('user-row');
+
+    for (var i = 0; i < rows.length; i++) {
+        var name = rows[i].getAttribute('data-name');
+        var family = rows[i].getAttribute('data-family');
+        var matricule = rows[i].getAttribute('data-matricule');
+        var role = rows[i].getAttribute('data-role');
+        var category = rows[i].getAttribute('data-category');
+
+        var matchSearch = searchTerm === '' || 
+                          name.indexOf(searchTerm) !== -1 || 
+                          family.indexOf(searchTerm) !== -1 || 
+                          matricule.indexOf(searchTerm) !== -1;
+        var matchRole = roleFilter === '' || role === roleFilter;
+        var matchCategory = categoryFilter === '' || category === categoryFilter;
+
+        if (matchSearch && matchRole && matchCategory) {
+            rows[i].style.display = '';
+        } else {
+            rows[i].style.display = 'none';
+        }
     }
 }
 </script>

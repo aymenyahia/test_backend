@@ -1,19 +1,132 @@
 {% extends "base.html" %}
 {% block title %}Tasks - Bureau Management{% endblock %}
+{% block extra_css %}
+<style>
+.icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    border: none;
+    cursor: pointer;
+    transition: all 0.3s;
+    position: relative;
+    vertical-align: middle;
+}
+.icon-btn svg {
+    width: 18px;
+    height: 18px;
+    fill: currentColor;
+}
+.icon-btn .tooltip {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 50%;
+    transform: translateX(-50%) scale(0.8);
+    background: #0f3460;
+    color: #e1e1e6;
+    padding: 0.4rem 0.7rem;
+    border-radius: 6px;
+    font-size: 0.8rem;
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    transition: all 0.2s;
+    border: 1px solid #e94560;
+    z-index: 10;
+}
+.icon-btn .tooltip::after {
+    content: "";
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    border: 5px solid transparent;
+    border-top-color: #e94560;
+}
+.icon-btn:hover .tooltip {
+    opacity: 1;
+    transform: translateX(-50%) scale(1);
+}
+.icon-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+}
+
+.btn-icon-danger { background: #c0392b; color: white; }
+.btn-icon-danger:hover { background: #a93226; }
+.btn-icon-success { background: #27ae60; color: white; }
+.btn-icon-success:hover { background: #219a52; }
+.btn-icon-info { background: #e67e22; color: white; }
+.btn-icon-info:hover { background: #d35400; }
+.btn-icon-primary { background: #3498db; color: white; }
+.btn-icon-primary:hover { background: #2980b9; }
+
+.td-actions {
+    display: flex;
+    gap: 0.4rem;
+    align-items: center;
+}
+
+.section-title {
+    color: #e94560;
+    font-size: 1.3rem;
+    margin: 1.5rem 0 1rem 0;
+    padding-bottom: 0.5rem;
+    border-bottom: 2px solid #0f3460;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+.section-title:first-of-type {
+    margin-top: 0;
+}
+
+.assign-modal-content {
+    max-width: 500px !important;
+}
+.assign-task-preview {
+    background: #0f3460;
+    padding: 0.75rem 1rem;
+    border-radius: 8px;
+    margin-bottom: 1rem;
+    border-left: 3px solid #3498db;
+}
+.assign-task-preview label {
+    color: #a0a0a0;
+    font-size: 0.8rem;
+    display: block;
+    margin-bottom: 0.2rem;
+}
+.assign-task-preview span {
+    color: #e1e1e6;
+    font-weight: 600;
+    font-size: 0.95rem;
+}
+
+.empty-state {
+    text-align: center;
+    padding: 2rem;
+    color: #a0a0a0;
+    font-size: 0.95rem;
+}
+
+.filter-bar {
+    display: flex;
+    gap: 1rem;
+    margin-bottom: 1rem;
+    align-items: center;
+    flex-wrap: wrap;
+}
+</style>
+{% endblock %}
+
 {% block content %}
 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
     <h1>✅ Tasks</h1>
     <button class="btn btn-primary" onclick="document.getElementById('addModal').classList.add('active')">+ Add Task</button>
-</div>
-
-<div style="display: flex; gap: 1rem; margin-bottom: 1rem; align-items: center; flex-wrap: wrap;">
-    <input type="text" id="searchTitle" placeholder="Search by title..." onkeyup="filterTasks()" style="padding: 0.5rem 0.75rem; border-radius: 8px; border: 1px solid #0f3460; background: #0f3460; color: #e1e1e6; font-size: 1rem; min-width: 200px;">
-    <select id="filterState" onchange="filterTasks()" style="padding: 0.5rem 0.75rem; border-radius: 8px; border: 1px solid #0f3460; background: #0f3460; color: #e1e1e6; font-size: 1rem;">
-        <option value="">All States</option>
-        {% for state in states %}
-        <option value="{{ state.task_state_id }}">{{ state.state }}</option>
-        {% endfor %}
-    </select>
 </div>
 
 <!-- Hidden state color data -->
@@ -23,24 +136,42 @@
     {% endfor %}
 </div>
 
+{% set my_matricule = session.get('user_matricule') %}
+{% set my_tasks = tasks | selectattr('creater', 'equalto', my_matricule) | list %}
+{% set assigned_tasks = tasks | rejectattr('creater', 'equalto', my_matricule) | list %}
+
+<!-- ========== SECTION 1: MY TASKS ========== -->
+<h2 class="section-title">📝 My Tasks <span style="font-size: 0.85rem; color: #a0a0a0; font-weight: 400;">({{ my_tasks|length }})</span></h2>
+
+{% if my_tasks %}
+<div class="filter-bar">
+    <input type="text" id="mySearchTitle" placeholder="Search by title..." onkeyup="filterMyTasks()" style="padding: 0.5rem 0.75rem; border-radius: 8px; border: 1px solid #0f3460; background: #0f3460; color: #e1e1e6; font-size: 1rem; min-width: 200px;">
+    <select id="myFilterState" onchange="filterMyTasks()" style="padding: 0.5rem 0.75rem; border-radius: 8px; border: 1px solid #0f3460; background: #0f3460; color: #e1e1e6; font-size: 1rem;">
+        <option value="">All States</option>
+        {% for state in states %}
+        <option value="{{ state.task_state_id }}">{{ state.state }}</option>
+        {% endfor %}
+    </select>
+</div>
+
 <div class="card">
     <table>
         <thead><tr><th>ID</th><th>Title</th><th>Creator</th><th>Created</th><th>Deadline</th><th>State</th><th>Actions</th></tr></thead>
-        <tbody id="tasksTableBody">
-            {% set ordered_tasks = [] %}
+        <tbody id="myTasksTableBody">
+            {% set ordered_my = [] %}
             {% for s in [2, 1, 4, 3] %}
-                {% for task in tasks if task.state == s %}
-                    {% set _ = ordered_tasks.append(task) %}
+                {% for task in my_tasks if task.state == s %}
+                    {% set _ = ordered_my.append(task) %}
                 {% endfor %}
             {% endfor %}
-            {% for task in tasks if task.state not in [1, 2, 3, 4] %}
-                {% set _ = ordered_tasks.append(task) %}
+            {% for task in my_tasks if task.state not in [1, 2, 3, 4] %}
+                {% set _ = ordered_my.append(task) %}
             {% endfor %}
 
-            {% for task in ordered_tasks %}
-            <tr class="task-row" data-state="{{ task.state }}" data-title="{{ task.title.lower() }}">
+            {% for task in ordered_my %}
+            <tr class="task-row my-task-row" data-state="{{ task.state }}" data-title="{{ task.title.lower() }}">
                 <td>{{ task.task_id }}</td>
-                <td class="task-title" style="max-width: 700px;">{{ task.title }}</td>
+                <td class="task-title" style="max-width: 500px;">{{ task.title }}</td>
                 <td>{{ task.creator_rel.name if task.creator_rel else task.creater }} {{ task.creator_rel.family_name if task.creator_rel else '' }}</td>
                 <td>{{ task.created_at.strftime('%Y-%m-%d %H:%M') if task.created_at else '-' }}</td>
                 <td>{{ task.dead_line.strftime('%Y-%m-%d %H:%M') if task.dead_line else '-' }}</td>
@@ -51,22 +182,119 @@
                     {{ task.state }}
                     {% endif %}
                 </td>
-                <td>
-                    <button class="btn btn-success" onclick="openDetailsModal(this)" 
+                <td class="td-actions">
+                    <button class="icon-btn btn-icon-info action-details"
                         data-id="{{ task.task_id }}"
                         data-title="{{ task.title }}"
                         data-desc="{{ task.description }}"
                         data-created="{{ task.created_at.strftime('%Y-%m-%d %H:%M') if task.created_at else '-' }}"
                         data-deadline="{{ task.dead_line.strftime('%Y-%m-%dT%H:%M') if task.dead_line else '' }}"
                         data-creator="{{ task.creator_rel.name if task.creator_rel else task.creater }} {{ task.creator_rel.family_name if task.creator_rel else '' }}"
-                        data-state="{{ task.state }}">Details</button>
-                    <a href="{{ url_for('web_delete_task', id=task.task_id) }}" class="btn btn-danger" onclick="return confirm('Delete?')">Delete</a>
+                        data-state="{{ task.state }}">
+                        <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>
+                        <span class="tooltip">Details</span>
+                    </button>
+                    <button class="icon-btn btn-icon-success action-messages" data-task-id="{{ task.task_id }}">
+                        <svg viewBox="0 0 24 24"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H6l-2 2V4h16v12z"/></svg>
+                        <span class="tooltip">Messages</span>
+                    </button>
+                    <button class="icon-btn btn-icon-primary action-assign" data-task-id="{{ task.task_id }}" data-task-title="{{ task.title }}">
+                        <svg viewBox="0 0 24 24"><path d="M15 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm-9-2V7H4v3H1v2h3v3h2v-3h3v-2H6zm9 4c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
+                        <span class="tooltip">Assign User</span>
+                    </button>
+                    <a href="{{ url_for('web_delete_task', id=task.task_id) }}" class="icon-btn btn-icon-danger" onclick="return confirm('Delete?')">
+                        <svg viewBox="0 0 24 24"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+                        <span class="tooltip">Delete</span>
+                    </a>
                 </td>
             </tr>
             {% endfor %}
         </tbody>
     </table>
 </div>
+{% else %}
+<div class="card empty-state">You haven't created any tasks yet.</div>
+{% endif %}
+
+<!-- ========== SECTION 2: ASSIGNED TO ME ========== -->
+<!-- ========== SECTION 2: ASSIGNED TO ME ========== -->
+{% set my_assigned_tasks = [] %}
+{% for task in tasks %}
+    {% if task.assignments is defined %}
+        {% for assignment in task.assignments %}
+            {% if assignment.user_id == my_matricule %}
+                {% set _ = my_assigned_tasks.append(task) %}
+            {% endif %}
+        {% endfor %}
+    {% endif %}
+{% endfor %}
+
+<h2 class="section-title">📥 Assigned to Me <span style="font-size: 0.85rem; color: #a0a0a0; font-weight: 400;">({{ my_assigned_tasks|length }})</span></h2>
+
+{% if my_assigned_tasks %}
+<div class="filter-bar">
+    <input type="text" id="assignedSearchTitle" placeholder="Search by title..." onkeyup="filterAssignedTasks()" style="padding: 0.5rem 0.75rem; border-radius: 8px; border: 1px solid #0f3460; background: #0f3460; color: #e1e1e6; font-size: 1rem; min-width: 200px;">
+    <select id="assignedFilterState" onchange="filterAssignedTasks()" style="padding: 0.5rem 0.75rem; border-radius: 8px; border: 1px solid #0f3460; background: #0f3460; color: #e1e1e6; font-size: 1rem;">
+        <option value="">All States</option>
+        {% for state in states %}
+        <option value="{{ state.task_state_id }}">{{ state.state }}</option>
+        {% endfor %}
+    </select>
+</div>
+
+<div class="card">
+    <table>
+        <thead><tr><th>ID</th><th>Title</th><th>Creator</th><th>Created</th><th>Deadline</th><th>State</th><th>Actions</th></tr></thead>
+        <tbody id="assignedTasksTableBody">
+            {% set ordered_assigned = [] %}
+            {% for s in [2, 1, 4, 3] %}
+                {% for task in my_assigned_tasks if task.state == s %}
+                    {% set _ = ordered_assigned.append(task) %}
+                {% endfor %}
+            {% endfor %}
+            {% for task in my_assigned_tasks if task.state not in [1, 2, 3, 4] %}
+                {% set _ = ordered_assigned.append(task) %}
+            {% endfor %}
+
+            {% for task in ordered_assigned %}
+            <tr class="task-row assigned-task-row" data-state="{{ task.state }}" data-title="{{ task.title.lower() }}">
+                <td>{{ task.task_id }}</td>
+                <td class="task-title" style="max-width: 500px;">{{ task.title }}</td>
+                <td>{{ task.creator_rel.name if task.creator_rel else task.creater }} {{ task.creator_rel.family_name if task.creator_rel else '' }}</td>
+                <td>{{ task.created_at.strftime('%Y-%m-%d %H:%M') if task.created_at else '-' }}</td>
+                <td>{{ task.dead_line.strftime('%Y-%m-%d %H:%M') if task.dead_line else '-' }}</td>
+                <td>
+                    {% if task.state_rel %}
+                    <span class="state-badge" data-state-id="{{ task.state }}">{{ task.state_rel.state }}</span>
+                    {% else %}
+                    {{ task.state }}
+                    {% endif %}
+                </td>
+                <td class="td-actions">
+                    <button class="icon-btn btn-icon-info action-details"
+                        data-id="{{ task.task_id }}"
+                        data-title="{{ task.title }}"
+                        data-desc="{{ task.description }}"
+                        data-created="{{ task.created_at.strftime('%Y-%m-%d %H:%M') if task.created_at else '-' }}"
+                        data-deadline="{{ task.dead_line.strftime('%Y-%m-%dT%H:%M') if task.dead_line else '' }}"
+                        data-creator="{{ task.creator_rel.name if task.creator_rel else task.creater }} {{ task.creator_rel.family_name if task.creator_rel else '' }}"
+                        data-state="{{ task.state }}">
+                        <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>
+                        <span class="tooltip">Details</span>
+                    </button>
+                    <button class="icon-btn btn-icon-success action-messages" data-task-id="{{ task.task_id }}">
+                        <svg viewBox="0 0 24 24"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H6l-2 2V4h16v12z"/></svg>
+                        <span class="tooltip">Messages</span>
+                    </button>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<div class="card empty-state">No tasks have been assigned to you.</div>
+{% endif %}
 
 <!-- ADD TASK MODAL -->
 <div id="addModal" class="modal">
@@ -79,18 +307,13 @@
             <input type="hidden" name="creater" value="{{ session.get('user_matricule') }}">
             <input type="hidden" name="state" value="1">
 
-            <!-- SUBTASKS SECTION FOR NEW TASK -->
             <div class="form-group" style="border: 1px solid #0f3460; border-radius: 8px; padding: 1rem; margin-top: 1rem;">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
                     <label style="margin: 0; font-weight: 600;">📋 Subtasks</label>
                     <button type="button" class="btn btn-primary" onclick="addNewSubtaskRow('add')" style="font-size: 0.8rem; padding: 0.3rem 0.6rem;">+ Add Subtask</button>
                 </div>
-                <div id="addSubtasksList" style="display: flex; flex-direction: column; gap: 0.5rem;">
-                    <!-- Dynamic rows -->
-                </div>
-                <div id="addNoSubtasksMsg" style="color: #a0a0a0; font-size: 0.9rem; text-align: center; padding: 1rem;">
-                    No subtasks yet. Click "+ Add Subtask" to add one.
-                </div>
+                <div id="addSubtasksList" style="display: flex; flex-direction: column; gap: 0.5rem;"></div>
+                <div id="addNoSubtasksMsg" style="color: #a0a0a0; font-size: 0.9rem; text-align: center; padding: 1rem;">No subtasks yet. Click "+ Add Subtask" to add one.</div>
             </div>
 
             <div style="display: flex; gap: 0.5rem; margin-top: 1rem;">
@@ -120,7 +343,6 @@
                 </select>
             </div>
 
-            <!-- SUBTASKS SECTION -->
             <div class="form-group" style="border: 1px solid #0f3460; border-radius: 8px; padding: 1rem; margin-top: 1rem;">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
                     <label style="margin: 0; font-weight: 600;">📋 Subtasks <span style="font-size: 0.75rem; font-weight: 400; color: #a0a0a0;">(drag to reorder)</span></label>
@@ -129,12 +351,8 @@
                         <button type="button" class="btn btn-primary" onclick="addNewSubtaskRow('edit')" style="font-size: 0.8rem; padding: 0.3rem 0.6rem;">+ Add Subtask</button>
                     </div>
                 </div>
-                <div id="subtasksList" style="display: flex; flex-direction: column; gap: 0.5rem;">
-                    <!-- Populated by JS -->
-                </div>
-                <div id="noSubtasksMsg" style="color: #a0a0a0; font-size: 0.9rem; text-align: center; padding: 1rem; display: none;">
-                    No subtasks for this task. Click "+ Add Subtask" to add one.
-                </div>
+                <div id="subtasksList" style="display: flex; flex-direction: column; gap: 0.5rem;"></div>
+                <div id="noSubtasksMsg" style="color: #a0a0a0; font-size: 0.9rem; text-align: center; padding: 1rem; display: none;">No subtasks for this task. Click "+ Add Subtask" to add one.</div>
             </div>
 
             <div style="display: flex; gap: 0.5rem; margin-top: 1rem;">
@@ -142,6 +360,54 @@
                 <button type="button" class="btn btn-primary" onclick="document.getElementById('detailsModal').classList.remove('active')">Cancel</button>
             </div>
         </form>
+    </div>
+</div>
+
+<!-- ASSIGN USER MODAL -->
+<div id="assignModal" class="modal">
+    <div class="modal-content assign-modal-content">
+        <h2>Assign User to Task</h2>
+        <form method="POST" action="{{ url_for('web_add_assignment') }}">
+            <div class="assign-task-preview">
+                <label>Selected Task</label>
+                <span id="assignTaskTitle">—</span>
+            </div>
+            <input type="hidden" name="task_id" id="assignTaskId">
+
+            <div class="form-group">
+                <label>User *</label>
+                <div style="position: relative;">
+                    <input type="text" id="assignUserSearch" placeholder="Search by name or matricule..."
+                        style="width: 100%; padding: 0.75rem; border-radius: 8px; border: 1px solid #0f3460; background: #0f3460; color: #e1e1e6; font-size: 1rem; margin-bottom: 0.5rem;"
+                        onkeyup="filterAssignUsers()">
+                    <select name="user_id" id="assignUserSelect" required
+                        style="width: 100%; padding: 0.75rem; border-radius: 8px; border: 1px solid #0f3460; background: #0f3460; color: #e1e1e6; font-size: 1rem;">
+                        <option value="">Select User</option>
+                        {% for user in users %}
+                        {% if user.matricule != my_matricule %}
+                        <option value="{{ user.matricule }}" data-search="{{ user.matricule.lower() }} {{ user.name.lower() }} {{ user.family_name.lower() }}">{{ user.matricule }} - {{ user.name }} {{ user.family_name }}</option>
+                        {% endif %}
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <div style="display: flex; gap: 0.5rem; margin-top: 1rem;">
+                <button type="submit" class="btn btn-success">Assign</button>
+                <button type="button" class="btn btn-primary" onclick="document.getElementById('assignModal').classList.remove('active')">Cancel</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- MESSAGES MODAL (placeholder) -->
+<div id="messagesModal" class="modal">
+    <div class="modal-content">
+        <h2>Task Messages</h2>
+        <p style="color: #a0a0a0; text-align: center; padding: 2rem;">Messages feature coming soon...</p>
+        <div style="display: flex; justify-content: center;">
+            <button type="button" class="btn btn-primary" onclick="document.getElementById('messagesModal').classList.remove('active')">Close</button>
+        </div>
     </div>
 </div>
 
@@ -174,6 +440,46 @@ var currentTaskId = null;
 var editSubtasks = [];
 var deletedSubtaskIds = [];
 var dragSrcEl = null;
+
+// ========== ASSIGN MODAL ==========
+function openAssignModal(taskId, taskTitle) {
+    document.getElementById('assignTaskId').value = taskId;
+    document.getElementById('assignTaskTitle').textContent = taskTitle;
+    document.getElementById('assignUserSelect').selectedIndex = 0;
+    document.getElementById('assignUserSearch').value = '';
+    var opts = document.getElementById('assignUserSelect').options;
+    for (var i = 0; i < opts.length; i++) {
+        opts[i].style.display = '';
+    }
+    document.getElementById('assignModal').classList.add('active');
+}
+
+function filterAssignUsers() {
+    var searchTerm = document.getElementById('assignUserSearch').value.toLowerCase();
+    var select = document.getElementById('assignUserSelect');
+    var options = select.getElementsByTagName('option');
+
+    for (var i = 0; i < options.length; i++) {
+        var searchData = options[i].getAttribute('data-search') || '';
+        if (i === 0) {
+            options[i].style.display = '';
+        } else if (searchTerm === '' || searchData.indexOf(searchTerm) !== -1) {
+            options[i].style.display = '';
+        } else {
+            options[i].style.display = 'none';
+        }
+    }
+
+    var selected = select.options[select.selectedIndex];
+    if (selected && selected.style.display === 'none') {
+        select.selectedIndex = 0;
+    }
+}
+
+// ========== MESSAGES MODAL ==========
+function openMessagesModal(taskId) {
+    document.getElementById('messagesModal').classList.add('active');
+}
 
 // ========== DRAG AND DROP ==========
 function initDragAndDrop(container) {
@@ -360,8 +666,7 @@ function renderEditSubtasks() {
         row.draggable = true;
         row.style.cssText = 'display: flex; gap: 0.5rem; align-items: center; padding: 0.5rem; background: #0f3460; border-radius: 6px; border-left: 3px solid ' + (isDone ? '#4CAF50' : '#ffc107') + '; cursor: grab;';
 
-        // Date inputs always visible — wrapper shows placeholder text when null
-        var startInput = st.start_date 
+        var startInput = st.start_date
             ? `<div class="date-wrapper"><input type="date" name="subtask_start[]" value="${st.start_date}"></div>`
             : `<div class="date-wrapper empty"><input type="date" name="subtask_start[]"><span class="date-placeholder">No start date</span></div>`;
 
@@ -474,10 +779,11 @@ document.getElementById('editTaskForm').addEventListener('submit', function(e) {
     }
 });
 
-function filterTasks() {
-    var searchTerm = document.getElementById('searchTitle').value.toLowerCase();
-    var stateFilter = document.getElementById('filterState').value;
-    var rows = document.getElementsByClassName('task-row');
+// ========== FILTERING ==========
+function filterMyTasks() {
+    var searchTerm = document.getElementById('mySearchTitle').value.toLowerCase();
+    var stateFilter = document.getElementById('myFilterState').value;
+    var rows = document.getElementsByClassName('my-task-row');
 
     for (var i = 0; i < rows.length; i++) {
         var title = rows[i].getAttribute('data-title');
@@ -493,6 +799,53 @@ function filterTasks() {
         }
     }
 }
+
+function filterAssignedTasks() {
+    var searchTerm = document.getElementById('assignedSearchTitle').value.toLowerCase();
+    var stateFilter = document.getElementById('assignedFilterState').value;
+    var rows = document.getElementsByClassName('assigned-task-row');
+
+    for (var i = 0; i < rows.length; i++) {
+        var title = rows[i].getAttribute('data-title');
+        var state = rows[i].getAttribute('data-state');
+
+        var matchTitle = searchTerm === '' || title.indexOf(searchTerm) !== -1;
+        var matchState = stateFilter === '' || state === stateFilter;
+
+        if (matchTitle && matchState) {
+            rows[i].style.display = '';
+        } else {
+            rows[i].style.display = 'none';
+        }
+    }
+}
+
+// ========== EVENT DELEGATION FOR ICON BUTTONS ==========
+document.addEventListener('click', function(e) {
+    var btn = e.target.closest('.action-details');
+    if (btn) {
+        e.preventDefault();
+        openDetailsModal(btn);
+        return;
+    }
+
+    btn = e.target.closest('.action-messages');
+    if (btn) {
+        e.preventDefault();
+        var taskId = btn.getAttribute('data-task-id');
+        openMessagesModal(taskId);
+        return;
+    }
+
+    btn = e.target.closest('.action-assign');
+    if (btn) {
+        e.preventDefault();
+        var taskId = btn.getAttribute('data-task-id');
+        var taskTitle = btn.getAttribute('data-task-title');
+        openAssignModal(taskId, taskTitle);
+        return;
+    }
+});
 </script>
 
 <style>
@@ -501,7 +854,6 @@ function filterTasks() {
     background: #1a3a1a !important;
 }
 
-/* Date input wrapper for placeholder text */
 .date-wrapper {
     position: relative;
     width: 130px;
@@ -540,7 +892,6 @@ function filterTasks() {
 .date-wrapper input[type="date"]:not(:placeholder-shown) + .date-placeholder {
     display: none;
 }
-/* When date has value, hide placeholder */
 .date-wrapper input[type="date"]:valid + .date-placeholder {
     display: none;
 }

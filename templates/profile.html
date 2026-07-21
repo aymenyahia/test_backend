@@ -18,6 +18,7 @@
             <tr><th>Username</th><td>{{ user.user_name }}</td></tr>
             <tr><th>Category</th><td>{{ user.category_rel.category_name if user.category_rel else user.category }}</td></tr>
             <tr><th>Grade</th><td>{{ user.grade_rel.grade_name if user.grade_rel else user.grade }}</td></tr>
+            <tr><th>Phone Number</th><td>{{ user.phone_number }}</td></tr>
             <tr><th>Role</th><td>{{ user.role_rel.role if user.role_rel else 'Unknown' }}</td></tr>
         </table>
     </div>

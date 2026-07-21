@@ -1,7 +1,63 @@
 {% extends "base.html" %}
 {% block title %}Assignments - Bureau Management{% endblock %}
-{% block content %}
+{% block extra_css %}
 <style>
+.icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    border: none;
+    cursor: pointer;
+    transition: all 0.3s;
+    position: relative;
+    vertical-align: middle;
+    text-decoration: none;
+}
+.icon-btn svg {
+    width: 18px;
+    height: 18px;
+    fill: currentColor;
+}
+.icon-btn .tooltip {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 50%;
+    transform: translateX(-50%) scale(0.8);
+    background: #0f3460;
+    color: #e1e1e6;
+    padding: 0.4rem 0.7rem;
+    border-radius: 6px;
+    font-size: 0.8rem;
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    transition: all 0.2s;
+    border: 1px solid #e94560;
+    z-index: 10;
+}
+.icon-btn .tooltip::after {
+    content: "";
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    border: 5px solid transparent;
+    border-top-color: #e94560;
+}
+.icon-btn:hover .tooltip {
+    opacity: 1;
+    transform: translateX(-50%) scale(1);
+}
+.icon-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+}
+.btn-icon-danger { background: #c0392b; color: white; }
+.btn-icon-danger:hover { background: #a93226; }
+
 .user-search-wrapper {
     position: relative;
 }
@@ -39,23 +95,63 @@
     color: #fff;
     text-shadow: 0 1px 2px rgba(0,0,0,0.3);
 }
+.filter-bar {
+    display: flex;
+    gap: 1rem;
+    margin-bottom: 1rem;
+    align-items: center;
+    flex-wrap: wrap;
+}
 </style>
+{% endblock %}
+
+{% block content %}
+{% set current_matricule = session.get('user_matricule') %}
 
 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
     <h1>🔗 Assignments</h1>
     <button class="btn btn-primary" onclick="document.getElementById('addModal').classList.add('active')">+ Assign</button>
 </div>
+
+<div class="filter-bar">
+    <input type="text" id="searchAssignment" placeholder="Search by task or user..." onkeyup="filterAssignments()" style="padding: 0.5rem 0.75rem; border-radius: 8px; border: 1px solid #0f3460; background: #0f3460; color: #e1e1e6; font-size: 1rem; min-width: 300px;">
+    <select id="filterTaskState" onchange="filterAssignments()" style="padding: 0.5rem 0.75rem; border-radius: 8px; border: 1px solid #0f3460; background: #0f3460; color: #e1e1e6; font-size: 1rem;">
+        <option value="">All Task States</option>
+        {% for state in states %}
+        <option value="{{ state.task_state_id }}">{{ state.state }}</option>
+        {% endfor %}
+    </select>
+</div>
+
 <div class="card">
     <table>
-        <thead><tr><th>ID</th><th>User</th><th>Task</th><th>Actions</th></tr></thead>
-        <tbody>
+        <thead><tr><th>User</th><th>Task</th><th>Task State</th><th>Actions</th></tr></thead>
+        <tbody id="assignmentsTableBody">
             {% for a in assignments %}
-            <tr>
-                <td>{{ a.assignement_id }}</td>
+                {% if a.task and a.task.creater == current_matricule %}
+            <tr class="assignment-row"
+                data-task-title="{{ (a.task.title if a.task else '').lower() }}"
+                data-user-name="{{ (a.user.name if a.user else '').lower() }}"
+                data-user-family="{{ (a.user.family_name if a.user else '').lower() }}"
+                data-user-matricule="{{ (a.user_id|string).lower() }}"
+                data-task-state="{{ a.task.state if a.task else '' }}">
                 <td>{{ a.user.name if a.user else a.user_id }} {{ a.user.family_name if a.user else '' }}</td>
                 <td>{{ a.task.title if a.task else a.task_id }}</td>
-                <td><a href="{{ url_for('web_delete_assignment', id=a.assignement_id) }}" class="btn btn-danger" onclick="return confirm('Delete?')">Delete</a></td>
+                <td>
+                    {% if a.task and a.task.state_rel %}
+                    <span class="state-badge" data-state-id="{{ a.task.state }}">{{ a.task.state_rel.state }}</span>
+                    {% else %}
+                    —
+                    {% endif %}
+                </td>
+                <td>
+                    <a href="{{ url_for('web_delete_assignment', user_id=a.user_id, task_id=a.task_id) }}" class="icon-btn btn-icon-danger" onclick="return confirm('Delete this assignment?')">
+                        <svg viewBox="0 0 24 24"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+                        <span class="tooltip">Delete</span>
+                    </a>
+                </td>
             </tr>
+                {% endif %}
             {% endfor %}
         </tbody>
     </table>
@@ -68,16 +164,6 @@
     {% endfor %}
 </div>
 
-<!-- Hidden task data for filtering -->
-<div style="display:none">
-    {% for task in tasks %}
-    <div class="task-data" 
-         data-id="{{ task.task_id }}" 
-         data-title="{{ task.title.lower() }}" 
-         data-state="{{ task.state }}">{{ task.title }}</div>
-    {% endfor %}
-</div>
-
 <div id="addModal" class="modal">
     <div class="modal-content">
         <h2>Assign User to Task</h2>
@@ -86,7 +172,7 @@
                 <label>Search Task</label>
                 <input type="text" class="user-search-input" id="taskSearch" placeholder="Search by title..." onkeyup="filterTaskSelect()">
             </div>
-            
+
             <div class="form-group">
                 <label>Filter by State</label>
                 <select id="taskStateFilter" onchange="filterTaskSelect()" style="width: 100%; padding: 0.75rem; border-radius: 8px; border: 1px solid #0f3460; background: #0f3460; color: #e1e1e6; font-size: 1rem;">
@@ -96,12 +182,11 @@
                     {% endfor %}
                 </select>
             </div>
-            
+
             <div class="form-group">
                 <label>Task *</label>
                 <select name="task_id" id="taskSelect" class="user-select" required>
                     <option value="">Select Task</option>
-                    {% set current_matricule = session.get('user_matricule') %}
                     {% for task in tasks %}
                         {% if task.creater == current_matricule %}
                         <option value="{{ task.task_id }}" 
@@ -113,7 +198,7 @@
                     {% endfor %}
                 </select>
             </div>
-            
+
             <div class="form-group">
                 <label>User *</label>
                 <div class="user-search-wrapper">
@@ -121,12 +206,14 @@
                     <select name="user_id" id="userSelect" class="user-select" required>
                         <option value="">Select User</option>
                         {% for user in users %}
+                        {% if user.matricule != current_matricule %}
                         <option value="{{ user.matricule }}" data-search="{{ user.matricule.lower() }} {{ user.name.lower() }} {{ user.family_name.lower() }}">{{ user.matricule }} - {{ user.name }} {{ user.family_name }}</option>
+                        {% endif %}
                         {% endfor %}
                     </select>
                 </div>
             </div>
-            
+
             <button type="submit" class="btn btn-success">Save</button>
             <button type="button" class="btn btn-primary" onclick="document.getElementById('addModal').classList.remove('active')">Cancel</button>
         </form>
@@ -143,32 +230,68 @@ for (var i = 0; i < colorData.length; i++) {
     stateColors[id] = color;
 }
 
+// Apply colors to state badges
+var badges = document.querySelectorAll('.state-badge[data-state-id]');
+for (var j = 0; j < badges.length; j++) {
+    var stateId = badges[j].getAttribute('data-state-id');
+    var color = stateColors[stateId];
+    if (color) {
+        badges[j].style.backgroundColor = color;
+    }
+}
+
+function filterAssignments() {
+    var searchTerm = document.getElementById('searchAssignment').value.toLowerCase().trim();
+    var stateFilter = document.getElementById('filterTaskState').value;
+    var rows = document.getElementsByClassName('assignment-row');
+
+    for (var i = 0; i < rows.length; i++) {
+        var taskTitle = rows[i].getAttribute('data-task-title') || '';
+        var userName = rows[i].getAttribute('data-user-name') || '';
+        var userFamily = rows[i].getAttribute('data-user-family') || '';
+        var userMatricule = rows[i].getAttribute('data-user-matricule') || '';
+        var taskState = rows[i].getAttribute('data-task-state') || '';
+
+        var matchSearch = searchTerm === '' || 
+                          taskTitle.indexOf(searchTerm) !== -1 || 
+                          userName.indexOf(searchTerm) !== -1 || 
+                          userFamily.indexOf(searchTerm) !== -1 || 
+                          userMatricule.indexOf(searchTerm) !== -1;
+        var matchState = stateFilter === '' || taskState === stateFilter;
+
+        if (matchSearch && matchState) {
+            rows[i].style.display = '';
+        } else {
+            rows[i].style.display = 'none';
+        }
+    }
+}
+
 function filterTaskSelect() {
     var searchTerm = document.getElementById('taskSearch').value.toLowerCase();
     var stateFilter = document.getElementById('taskStateFilter').value;
     var select = document.getElementById('taskSelect');
     var options = select.getElementsByTagName('option');
-    
+
     for (var i = 0; i < options.length; i++) {
         if (i === 0) {
             options[i].style.display = '';
             continue;
         }
-        
+
         var title = options[i].getAttribute('data-title') || '';
         var state = options[i].getAttribute('data-state') || '';
-        
+
         var matchTitle = searchTerm === '' || title.indexOf(searchTerm) !== -1;
         var matchState = stateFilter === '' || state === stateFilter;
-        
+
         if (matchTitle && matchState) {
             options[i].style.display = '';
         } else {
             options[i].style.display = 'none';
         }
     }
-    
-    // Reset selection if hidden
+
     var selected = select.options[select.selectedIndex];
     if (selected && selected.style.display === 'none') {
         select.selectedIndex = 0;
@@ -179,7 +302,7 @@ function filterUsers() {
     var searchTerm = document.getElementById('userSearch').value.toLowerCase();
     var select = document.getElementById('userSelect');
     var options = select.getElementsByTagName('option');
-    
+
     for (var i = 0; i < options.length; i++) {
         var searchData = options[i].getAttribute('data-search') || '';
         if (i === 0) {
@@ -190,7 +313,7 @@ function filterUsers() {
             options[i].style.display = 'none';
         }
     }
-    
+
     var selected = select.options[select.selectedIndex];
     if (selected && selected.style.display === 'none') {
         select.selectedIndex = 0;

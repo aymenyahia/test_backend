@@ -85,9 +85,10 @@ class SubTask(db.Model):
 
 class Assignment(db.Model):
     __tablename__ = 'assignement'
-    assignement_id = db.Column(db.Integer, primary_key=True)
-    user_id = db.Column(db.Text, db.ForeignKey('users.matricule'), nullable=False)
-    task_id = db.Column(db.Text, db.ForeignKey('ToDo_task.task_id'), nullable=False)
+    
+    # Composite primary key: user_id + task_id
+    user_id = db.Column(db.Text, db.ForeignKey('users.matricule'), primary_key=True)
+    task_id = db.Column(db.Integer, db.ForeignKey('ToDo_task.task_id'), primary_key=True)
     
     user = db.relationship('User', backref='assignments')
     task = db.relationship('ToDoTask', backref='assignments')

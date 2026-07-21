@@ -225,6 +225,7 @@ def edit_profile():
         user.name = request.form.get('name', user.name)
         user.family_name = request.form.get('family_name', user.family_name)
         user.user_name = request.form.get('user_name', user.user_name)
+        user.phone_number = request.form.get('phone_number', user.phone_number)
         
         # Update password if provided
         new_password = request.form.get('new_password')
@@ -713,15 +714,37 @@ def web_assignments():
 @app.route('/web/assignments/add', methods=['POST'])
 @manager_required
 def web_add_assignment():
-    db.session.add(Assignment(user_id=request.form['user_id'], task_id=request.form['task_id']))
-    db.session.commit()
-    flash('Assignment added', 'success')
-    return redirect(url_for('web_assignments'))
+    """Assign a user to a task. Prevents self-assignment and duplicate assignments."""
+    task_id = request.form['task_id']
+    user_id = request.form['user_id']
+    current_user_matricule = session.get('user_matricule')
 
-@app.route('/web/assignments/delete/<int:id>')
+    # Check if trying to assign to self
+    if user_id == current_user_matricule:
+        flash('You cannot assign a task to yourself.', 'danger')
+        return redirect(url_for('web_tasks'))
+
+    # Check if assignment already exists
+    existing = Assignment.query.filter_by(task_id=task_id, user_id=user_id).first()
+    if existing:
+        flash('This user is already assigned to this task.', 'danger')
+        return redirect(url_for('web_tasks'))
+
+    try:
+        db.session.add(Assignment(task_id=task_id, user_id=user_id))
+        db.session.commit()
+        flash('Assignment created', 'success')
+    except IntegrityError:
+        db.session.rollback()
+        flash('This user is already assigned to this task.', 'danger')
+
+    return redirect(url_for('web_tasks'))
+
+@app.route('/web/assignments/delete/<user_id>/<int:task_id>')
 @manager_required
-def web_delete_assignment(id):
-    db.session.delete(Assignment.query.get_or_404(id))
+def web_delete_assignment(user_id, task_id):
+    assignment = Assignment.query.get_or_404((user_id, task_id))
+    db.session.delete(assignment)
     db.session.commit()
     flash('Assignment deleted', 'success')
     return redirect(url_for('web_assignments'))
